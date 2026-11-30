@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 
 import { isIOS } from '/@/renderer/features/waveyard/components/preferences-sync';
-import { useAuthStore } from '/@/renderer/store';
 
 // Remember every Media Session action handler the player registers, so they can be registered
 // again once the audible element has become "Now Playing": iOS ignores handlers registered before
@@ -53,31 +52,15 @@ const reRegisterHandlers = () => {
  *   elements themselves, synchronously inside their events (timers freeze while locked).
  * - iOS prefers the +-10s seek buttons over previous/next track; remove them so the lock screen
  *   shows track skip buttons like a normal music app.
- *
- * It also sends a few diagnostic lines to the server (temporary, see /waveyard/api/debug/ios).
  */
 export const WaveyardIOSMediaSession = () => {
     useEffect(() => {
         if (!session) return undefined;
 
-        const send = (line: string) => {
-            const server = useAuthStore.getState().currentServer;
-            if (!server?.ndCredential) return;
-            fetch(`${server.url.replace(/\/+$/, '')}/waveyard/api/debug/ios`, {
-                body: JSON.stringify({ lines: [`${new Date().toISOString()} ${line}`] }),
-                headers: {
-                    'Content-Type': 'application/json',
-                    'x-nd-authorization': `Bearer ${server.ndCredential}`,
-                },
-                keepalive: true,
-                method: 'POST',
-            }).catch(() => {});
-        };
-
         const audios = () => Array.from(document.querySelectorAll('audio'));
         const anyPlaying = () => audios().some((el) => !el.paused && !el.ended);
 
-        // Watch who writes playbackState (diagnostics) and keep a handle on the real setter.
+        // Whatever the player writes, report the state of the audio that is actually playing.
         const proto = Object.getPrototypeOf(session);
         const descriptor = Object.getOwnPropertyDescriptor(proto, 'playbackState');
         const setReal = (value: MediaSessionPlaybackState) => descriptor?.set?.call(session, value);
@@ -85,15 +68,7 @@ export const WaveyardIOSMediaSession = () => {
             Object.defineProperty(session, 'playbackState', {
                 configurable: true,
                 get: () => descriptor.get!.call(session),
-                set: (value: MediaSessionPlaybackState) => {
-                    const actual: MediaSessionPlaybackState = anyPlaying() ? 'playing' : 'paused';
-                    if (value !== actual) {
-                        send(
-                            `app wrote playbackState=${value} but audio is ${actual}; using ${actual}`,
-                        );
-                    }
-                    setReal(actual);
-                },
+                set: () => setReal(anyPlaying() ? 'playing' : 'paused'),
             });
         }
 
@@ -110,7 +85,6 @@ export const WaveyardIOSMediaSession = () => {
         document.addEventListener('playing', onPlay, true);
         document.addEventListener('pause', onStop, true);
         document.addEventListener('ended', onStop, true);
-        send(`fix active, playbackState=${session.playbackState}, playing=${anyPlaying()}`);
 
         return () => {
             document.removeEventListener('play', onPlay, true);

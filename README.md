@@ -105,14 +105,32 @@ music.example.com {
 
 Open your URL in any modern browser. Chrome and Edge let you *install* it as an app (address bar → install icon).
 
-Crossfade is on by default (5 s). Change it under **Settings → Playback**.
+Crossfade is on by default (5 s, equal power). Change it with the playback settings button in the player bar, next to the volume slider. The crossfade settings are stored on the server, so every browser you log in with uses the same ones.
 
 ### On a phone
 
-- **Browser:** open the URL and use *Add to Home Screen*. Lock-screen controls work through the Media Session API.
-- **Native apps (offline listening):** any Subsonic/OpenSubsonic client works. Server address = your URL, same username and password.
-  - Android: [Symfonium](https://symfonium.app) (crossfade, offline), [Tempo](https://github.com/CappielloAntonio/tempo) (free)
-  - iOS: [Amperfy](https://github.com/BLeeEZ/amperfy) (free), [play:Sub](https://michaelsapps.dev/playsub/), [Substreamer](https://substreamerapp.com)
+**Recommended: a native app.** Waveyard runs a standard Subsonic/OpenSubsonic API, so any Subsonic app is simply another front end for the same server: same library, same playlists, same login. Native apps get proper lock-screen controls, crossfade and offline listening.
+
+| Field in the app | Value |
+|---|---|
+| Server address | your URL, e.g. `https://music.example.com` (no port, no `/rest`) |
+| Username / password | your Waveyard login |
+| Server type (if asked) | Navidrome or OpenSubsonic |
+
+| Platform | App | Crossfade | Notes |
+|---|---|---|---|
+| iPhone / iPad | [Tonalo](https://tonalo.app/) | yes, up to 12 s | iOS 17+ |
+| iPhone / iPad | [Cassette](https://getcassette.app/) | yes | iOS 18+ |
+| iPhone / iPad | [Amperfy](https://github.com/BLeeEZ/amperfy) | no | free and open source, gapless |
+| Android | [Symfonium](https://symfonium.app) | yes | |
+| Android | [Tempo](https://github.com/CappielloAntonio/tempo) | | free and open source |
+
+Importing, refreshing playlists and the storage meter are Waveyard features, so they live in the web app. Everything you import shows up in the native apps on their next sync.
+
+**Browser:** opening the URL on a phone works too (*Add to Home Screen* for an app-like icon). Limits on iPhone, all set by iOS for web pages:
+
+- No crossfade. iOS does not let web pages change the volume of an audio element, and it suspends Web Audio when the screen locks. Waveyard therefore switches iPhones to gapless playback and plain `<audio>` automatically, so music keeps playing on the lock screen.
+- After a track change the lock-screen card can show "paused" at 0:00 while the next song plays. The music and the skip buttons work, only the display is wrong. Use a native app if that bothers you.
 
 ### Importing
 
@@ -122,6 +140,10 @@ Crossfade is on by default (5 s). Change it under **Settings → Playback**.
    - `https://www.youtube.com/playlist?list=...`, `https://music.youtube.com/playlist?list=...`
    - `https://www.youtube.com/watch?v=...`, `https://youtu.be/...`
 3. Watch the progress. The playlist appears in the sidebar after the first songs, and fills up as downloads finish.
+
+Timing: songs download one after another, usually a few seconds each. Navidrome notices new files within about 5 to 15 seconds, and the playlist file is updated after every 10 songs and at the end. Native apps show new songs after their next library sync (often pull-to-refresh).
+
+If a YouTube video is deleted or blocked in your country, Waveyard searches YouTube Music for the same song (title plus matching length or artist) and uses that instead.
 
 Songs are stored as `Artist/Album/Title.m4a` with tags and cover art. A song that is in several playlists is only downloaded once.
 
