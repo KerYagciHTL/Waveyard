@@ -1,3 +1,23 @@
+diff --git a/src/renderer/app.tsx b/src/renderer/app.tsx
+index 3ee5a1b..76981a9 100644
+--- a/src/renderer/app.tsx
++++ b/src/renderer/app.tsx
+@@ -30,7 +30,6 @@ import { WebAudio } from '/@/shared/types/types';
+ import '/@/shared/styles/global.css';
+ import { PlayerProvider } from '/@/renderer/features/player/context/player-context';
+ import { AudioPlayers } from '/@/renderer/features/player/components/audio-players';
+-import { ReleaseNotesModal } from '/@/renderer/release-notes-modal';
+ 
+ const UpdateAvailableDialog = lazy(() =>
+     import('./update-available-dialog').then((module) => ({
+@@ -103,7 +102,6 @@ const AppShell = memo(function AppShell() {
+                     <AppRouter />
+                 </PlayerProvider>
+             </WebAudioContext.Provider>
+-            <ReleaseNotesModal />
+             <Suspense fallback={null}>
+                 <UpdateAvailableDialog />
+             </Suspense>
 diff --git a/src/renderer/features/playlists/components/playlist-detail-song-list-header.tsx b/src/renderer/features/playlists/components/playlist-detail-song-list-header.tsx
 index e503fd3..716c882 100644
 --- a/src/renderer/features/playlists/components/playlist-detail-song-list-header.tsx

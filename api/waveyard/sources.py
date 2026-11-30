@@ -4,6 +4,7 @@ import asyncio
 import logging
 import re
 import threading
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -163,13 +164,84 @@ def resolve_youtube(url: str) -> Resolved:
     if info.get("_type") == "playlist":
         raw = [e for e in (info.get("entries") or []) if e and e.get("id")]
         raw = raw[: config.MAX_PLAYLIST_TRACKS]
-        entries = [Entry(source_id=e["id"], title=e.get("title") or e["id"]) for e in raw]
+        entries = [
+            Entry(
+                source_id=e["id"],
+                title=e.get("title") or e["id"],
+                payload={
+                    "artist": e.get("channel") or e.get("uploader"),
+                    "duration": e.get("duration"),
+                    "title": e.get("title"),
+                },
+            )
+            for e in raw
+        ]
         return Resolved(name=info.get("title") or "YouTube import", entries=entries)
     artist, title, _album = _clean_meta(info)
-    return Resolved(name=f"{artist} - {title}", entries=[Entry(source_id=info["id"], title=title)])
+    hint = {"artist": artist, "duration": info.get("duration"), "title": title}
+    return Resolved(
+        name=f"{artist} - {title}",
+        entries=[Entry(source_id=info["id"], title=title, payload=hint)],
+    )
+
+
+def _norm(text: str) -> str:
+    text = unicodedata.normalize("NFKD", NOISE.sub("", text or "")).casefold()
+    return "".join(ch for ch in text if ch.isalnum() or ch == " ").strip()
+
+
+def find_alternative(hint: dict | None, exclude: str) -> str | None:
+    """Searches YouTube Music for the same song when the original video is unavailable
+    (deleted, private or blocked in this country). Returns a video id or None."""
+    if not hint or not hint.get("title"):
+        return None
+    from rapidfuzz import fuzz
+    from ytmusicapi import YTMusic
+
+    title = _norm(hint["title"])
+    artist = _norm(re.sub(r"\s*-\s*Topic$", "", hint.get("artist") or ""))
+    duration = hint.get("duration")
+    query = f"{hint.get('artist') or ''} {hint['title']}".strip()
+    try:
+        results = YTMusic().search(query, filter="songs", limit=10)
+        results += YTMusic().search(query, filter="videos", limit=5)
+    except Exception as exc:
+        log.warning("YouTube Music search failed for %s: %s", query, exc)
+        return None
+
+    best, best_score = None, 0.0
+    for r in results:
+        vid = r.get("videoId")
+        if not vid or vid == exclude:
+            continue
+        title_score = fuzz.token_set_ratio(title, _norm(r.get("title", "")))
+        names = " ".join(a.get("name", "") for a in r.get("artists") or [])
+        artist_ok = bool(artist) and fuzz.token_set_ratio(artist, _norm(names)) >= 70
+        length = r.get("duration_seconds")
+        length_ok = bool(duration and length) and abs(duration - length) <= 10
+        # Same title plus either a matching length or a matching artist.
+        if title_score < 85 or not (length_ok or artist_ok):
+            continue
+        score = title_score + (20 if length_ok else 0) + (10 if artist_ok else 0)
+        if score > best_score:
+            best, best_score = vid, score
+    return best
 
 
 def download_youtube(entry: Entry) -> Path | None:
+    from yt_dlp.utils import DownloadError
+
+    try:
+        return _download_video(entry.source_id)
+    except DownloadError as exc:
+        alternative = find_alternative(entry.payload, exclude=entry.source_id)
+        if not alternative:
+            raise
+        log.info("%s unavailable (%s), using YouTube Music match %s", entry.title, exc, alternative)
+        return _download_video(alternative)
+
+
+def _download_video(video_id: str) -> Path | None:
     import yt_dlp
     from mutagen.mp4 import MP4
 
@@ -177,7 +249,7 @@ def download_youtube(entry: Entry) -> Path | None:
     # folder, then tag and move the file to Artist/Album/Title.m4a.
     incoming = config.MUSIC_DIR / ".incoming"
     incoming.mkdir(parents=True, exist_ok=True)
-    stem = incoming / entry.source_id
+    stem = incoming / video_id
     opts = {
         "quiet": True,
         "noprogress": True,
@@ -203,7 +275,7 @@ def download_youtube(entry: Entry) -> Path | None:
     staged = stem.with_suffix(".m4a")
     try:
         with yt_dlp.YoutubeDL(opts) as y:
-            info = y.extract_info(f"https://www.youtube.com/watch?v={entry.source_id}", download=True)
+            info = y.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=True)
         if not staged.exists():
             return None
 
@@ -226,7 +298,7 @@ def download_youtube(entry: Entry) -> Path | None:
         staged.replace(final)
         return final
     finally:
-        for leftover in incoming.glob(f"{entry.source_id}.*"):
+        for leftover in incoming.glob(f"{video_id}.*"):
             leftover.unlink(missing_ok=True)
 
 
