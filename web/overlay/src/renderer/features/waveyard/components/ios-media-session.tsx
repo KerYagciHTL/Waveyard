@@ -1,52 +1,70 @@
 import { useEffect } from 'react';
 
+import { useAuthStore } from '/@/renderer/store';
+
 /**
- * iOS ties the lock screen / home screen "Now Playing" state to the audio element that is
- * currently playing. The player alternates between two <audio> elements, so after a track change
- * the previous element pauses and iOS shows "paused" although music is playing. This keeps the
- * Media Session state and position in line with whichever element is actually audible.
+ * Temporary iOS diagnostics: logs the state of every <audio> element and the Media Session on
+ * each media event and sends it to the server right away (no timers, they freeze when locked).
  */
 export const WaveyardIOSMediaSession = () => {
     useEffect(() => {
-        const session = navigator.mediaSession;
-        if (!session) return undefined;
+        const send = (line: string) => {
+            const server = useAuthStore.getState().currentServer;
+            if (!server?.ndCredential) return;
+            fetch(`${server.url.replace(/\/+$/, '')}/waveyard/api/debug/ios`, {
+                body: JSON.stringify({ lines: [line] }),
+                headers: {
+                    'Content-Type': 'application/json',
+                    'x-nd-authorization': `Bearer ${server.ndCredential}`,
+                },
+                keepalive: true,
+                method: 'POST',
+            }).catch(() => {});
+        };
 
-        const playingElement = () =>
-            Array.from(document.querySelectorAll('audio')).find(
-                (el) => !el.paused && !el.ended && el.readyState > 2,
+        const describe = () =>
+            Array.from(document.querySelectorAll('audio'))
+                .map((el, i) => {
+                    const src = el.currentSrc.startsWith('data:')
+                        ? 'EMPTY'
+                        : (el.currentSrc.match(/id=([^&]+)/)?.[1] ?? el.currentSrc.slice(-24));
+                    return `a${i}[${src} paused=${el.paused} t=${el.currentTime.toFixed(1)}/${el.duration.toFixed(0)} rs=${el.readyState} vol=${el.volume} muted=${el.muted}]`;
+                })
+                .join(' ');
+
+        const onEvent = (e: Event) => {
+            const target = e.target as HTMLMediaElement;
+            const index = Array.from(document.querySelectorAll('audio')).indexOf(
+                target as HTMLAudioElement,
             );
-
-        const sync = () => {
-            const el = playingElement();
-            session.playbackState = el ? 'playing' : 'paused';
-            if (el && Number.isFinite(el.duration) && el.duration > 0) {
-                try {
-                    session.setPositionState({
-                        duration: el.duration,
-                        playbackRate: el.playbackRate || 1,
-                        position: Math.min(el.currentTime, el.duration),
-                    });
-                } catch {
-                    // setPositionState throws on inconsistent values; the next event fixes it.
-                }
-            }
+            send(
+                `${new Date().toISOString()} ${e.type}@a${index} vis=${document.visibilityState} ms=${navigator.mediaSession?.playbackState} title=${navigator.mediaSession?.metadata?.title ?? '-'} | ${describe()}`,
+            );
         };
 
-        // Media events do not bubble, but they do pass the capture phase on document.
-        const events = ['playing', 'pause', 'ended', 'seeked', 'durationchange', 'ratechange'];
-        let pending: ReturnType<typeof setTimeout> | undefined;
-        const schedule = () => {
-            clearTimeout(pending);
-            // Let a gapless hand-over finish before deciding between "playing" and "paused".
-            pending = setTimeout(sync, 250);
-        };
-        events.forEach((name) => document.addEventListener(name, schedule, true));
-        const interval = setInterval(sync, 15_000);
+        const events = [
+            'play',
+            'playing',
+            'pause',
+            'ended',
+            'seeking',
+            'seeked',
+            'emptied',
+            'loadstart',
+            'stalled',
+            'waiting',
+        ];
+        events.forEach((name) => document.addEventListener(name, onEvent, true));
+        const onVisibility = () =>
+            send(
+                `${new Date().toISOString()} visibility=${document.visibilityState} | ${describe()}`,
+            );
+        document.addEventListener('visibilitychange', onVisibility);
+        send(`${new Date().toISOString()} start ua=${navigator.userAgent} | ${describe()}`);
 
         return () => {
-            clearTimeout(pending);
-            clearInterval(interval);
-            events.forEach((name) => document.removeEventListener(name, schedule, true));
+            events.forEach((name) => document.removeEventListener(name, onEvent, true));
+            document.removeEventListener('visibilitychange', onVisibility);
         };
     }, []);
 

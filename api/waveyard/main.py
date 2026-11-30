@@ -119,6 +119,22 @@ def put_preferences(body: PreferencesRequest, user: dict = Depends(require_user)
     return data
 
 
+class DebugRequest(BaseModel):
+    lines: list[str]
+
+
+@app.post("/waveyard/api/debug/ios")
+def post_debug(body: DebugRequest, _user: dict = Depends(require_user)) -> dict:
+    """Temporary: collects iOS playback diagnostics in /data/ios-debug.log (max ~1 MB)."""
+    path = config.DATA_DIR / "ios-debug.log"
+    if path.exists() and path.stat().st_size > 1_000_000:
+        path.unlink()
+    with path.open("a", encoding="utf-8") as f:
+        for line in body.lines[:50]:
+            f.write(line[:500].replace("\n", " ") + "\n")
+    return {"ok": True}
+
+
 @app.get("/waveyard/api/storage")
 def get_storage(_user: dict = Depends(require_user)) -> dict:
     return storage.summary()
