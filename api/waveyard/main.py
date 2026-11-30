@@ -1,3 +1,4 @@
+import json
 import logging
 import threading
 import time
@@ -88,6 +89,34 @@ def change_password(body: PasswordRequest, user: dict = Depends(require_user)) -
         raise HTTPException(400, str(exc))
     db.set_setting(MUST_CHANGE, "0")
     return {"ok": True}
+
+
+class PreferencesRequest(BaseModel):
+    playback: dict
+
+
+PLAYBACK_KEYS = {"transitionType", "crossfadeDuration", "crossfadeStyle"}
+
+
+def _prefs_key(user: dict) -> str:
+    return f"preferences:{user['id']}"
+
+
+@app.get("/waveyard/api/preferences")
+def get_preferences(user: dict = Depends(require_user)) -> dict:
+    """Player settings shared by all devices (crossfade etc.)."""
+    raw = db.get_setting(_prefs_key(user))
+    return json.loads(raw) if raw else {"playback": None}
+
+
+@app.put("/waveyard/api/preferences")
+def put_preferences(body: PreferencesRequest, user: dict = Depends(require_user)) -> dict:
+    playback = {k: v for k, v in body.playback.items() if k in PLAYBACK_KEYS}
+    if not all(isinstance(v, (str, int, float)) for v in playback.values()):
+        raise HTTPException(400, "invalid preferences")
+    data = {"playback": playback}
+    db.set_setting(_prefs_key(user), json.dumps(data))
+    return data
 
 
 @app.get("/waveyard/api/storage")

@@ -104,7 +104,7 @@ index 54de24d..b2a2571 100644
  
  import { normalizeServerUrl } from '/@/renderer/features/action-required/utils/server-lock';
  import { isServerLock } from '/@/renderer/features/action-required/utils/window-properties';
-+import { WaveyardPasswordGate } from '/@/renderer/features/waveyard/components/password-gate';
++import { WaveyardRoot } from '/@/renderer/features/waveyard/components/waveyard-root';
  import { AppRoute } from '/@/renderer/router/routes';
  import { useAuthStore, useAuthStoreActions } from '/@/renderer/store';
  import { ServerType } from '/@/shared/types/domain-types';
@@ -116,7 +116,7 @@ index 54de24d..b2a2571 100644
 +    return (
 +        <>
 +            <Outlet />
-+            <WaveyardPasswordGate />
++            <WaveyardRoot />
 +        </>
 +    );
  };
