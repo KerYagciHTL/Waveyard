@@ -7,6 +7,7 @@ server {
   listen 9180;
   listen [::]:9180;
   server_tokens off;
+  absolute_redirect off;
   sendfile on;
   default_type application/octet-stream;
   client_max_body_size 50m;
@@ -53,6 +54,12 @@ server {
   }
 
   location = /index.html {
+    root /usr/share/nginx/html;
+    add_header Cache-Control "no-cache";
+  }
+
+  # Service worker and its helper must always be revalidated, or updates never arrive.
+  location ~ ^/assets/(sw\.js|workbox-[^/]+\.js)$ {
     root /usr/share/nginx/html;
     add_header Cache-Control "no-cache";
   }

@@ -13,7 +13,7 @@ RUN pnpm install --frozen-lockfile --ignore-scripts
 COPY patches /waveyard/patches
 COPY overlay/ /app/
 RUN git apply --verbose /waveyard/patches/*.patch
-RUN pnpm run build:web
+RUN NODE_OPTIONS=--max-old-space-size=6144 pnpm run build:web
 
 FROM nginxinc/nginx-unprivileged:alpine-slim
 COPY --chown=nginx:nginx --from=builder /app/out/web /usr/share/nginx/html
