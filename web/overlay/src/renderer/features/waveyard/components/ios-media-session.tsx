@@ -3,16 +3,26 @@ import { useEffect } from 'react';
 import { useAuthStore } from '/@/renderer/store';
 
 /**
- * Temporary iOS diagnostics: logs the state of every <audio> element and the Media Session on
- * each media event and sends it to the server right away (no timers, they freeze when locked).
+ * iOS lock screen / home screen fixes.
+ *
+ * - The Media Session playbackState stays "paused" on iOS even while audio plays, so the lock
+ *   screen shows a play button and a frozen 0:00. Here the state is derived from the <audio>
+ *   elements themselves, synchronously inside their events (timers freeze while locked).
+ * - iOS prefers the +-10s seek buttons over previous/next track; remove them so the lock screen
+ *   shows track skip buttons like a normal music app.
+ *
+ * It also sends a few diagnostic lines to the server (temporary, see /waveyard/api/debug/ios).
  */
 export const WaveyardIOSMediaSession = () => {
     useEffect(() => {
+        const session = navigator.mediaSession;
+        if (!session) return undefined;
+
         const send = (line: string) => {
             const server = useAuthStore.getState().currentServer;
             if (!server?.ndCredential) return;
             fetch(`${server.url.replace(/\/+$/, '')}/waveyard/api/debug/ios`, {
-                body: JSON.stringify({ lines: [line] }),
+                body: JSON.stringify({ lines: [`${new Date().toISOString()} ${line}`] }),
                 headers: {
                     'Content-Type': 'application/json',
                     'x-nd-authorization': `Bearer ${server.ndCredential}`,
@@ -22,49 +32,60 @@ export const WaveyardIOSMediaSession = () => {
             }).catch(() => {});
         };
 
-        const describe = () =>
-            Array.from(document.querySelectorAll('audio'))
-                .map((el, i) => {
-                    const src = el.currentSrc.startsWith('data:')
-                        ? 'EMPTY'
-                        : (el.currentSrc.match(/id=([^&]+)/)?.[1] ?? el.currentSrc.slice(-24));
-                    return `a${i}[${src} paused=${el.paused} t=${el.currentTime.toFixed(1)}/${el.duration.toFixed(0)} rs=${el.readyState} vol=${el.volume} muted=${el.muted}]`;
-                })
-                .join(' ');
+        const audios = () => Array.from(document.querySelectorAll('audio'));
+        const anyPlaying = () => audios().some((el) => !el.paused && !el.ended);
 
-        const onEvent = (e: Event) => {
-            const target = e.target as HTMLMediaElement;
-            const index = Array.from(document.querySelectorAll('audio')).indexOf(
-                target as HTMLAudioElement,
-            );
-            send(
-                `${new Date().toISOString()} ${e.type}@a${index} vis=${document.visibilityState} ms=${navigator.mediaSession?.playbackState} title=${navigator.mediaSession?.metadata?.title ?? '-'} | ${describe()}`,
-            );
+        // Watch who writes playbackState (diagnostics) and keep a handle on the real setter.
+        const proto = Object.getPrototypeOf(session);
+        const descriptor = Object.getOwnPropertyDescriptor(proto, 'playbackState');
+        const setReal = (value: MediaSessionPlaybackState) => descriptor?.set?.call(session, value);
+        if (descriptor?.set && descriptor.get) {
+            Object.defineProperty(session, 'playbackState', {
+                configurable: true,
+                get: () => descriptor.get!.call(session),
+                set: (value: MediaSessionPlaybackState) => {
+                    const actual: MediaSessionPlaybackState = anyPlaying() ? 'playing' : 'paused';
+                    if (value !== actual) {
+                        send(
+                            `app wrote playbackState=${value} but audio is ${actual}; using ${actual}`,
+                        );
+                    }
+                    setReal(actual);
+                },
+            });
+        }
+
+        const dropSeekButtons = () => {
+            try {
+                session.setActionHandler('seekbackward', null);
+                session.setActionHandler('seekforward', null);
+            } catch {
+                // not supported
+            }
         };
 
-        const events = [
-            'play',
-            'playing',
-            'pause',
-            'ended',
-            'seeking',
-            'seeked',
-            'emptied',
-            'loadstart',
-            'stalled',
-            'waiting',
-        ];
-        events.forEach((name) => document.addEventListener(name, onEvent, true));
-        const onVisibility = () =>
-            send(
-                `${new Date().toISOString()} visibility=${document.visibilityState} | ${describe()}`,
-            );
-        document.addEventListener('visibilitychange', onVisibility);
-        send(`${new Date().toISOString()} start ua=${navigator.userAgent} | ${describe()}`);
+        const onPlay = () => {
+            setReal('playing');
+            dropSeekButtons();
+        };
+        const onStop = () => {
+            // During a gapless hand-over the old element pauses before the new one plays.
+            setReal(anyPlaying() ? 'playing' : 'paused');
+        };
+
+        document.addEventListener('play', onPlay, true);
+        document.addEventListener('playing', onPlay, true);
+        document.addEventListener('pause', onStop, true);
+        document.addEventListener('ended', onStop, true);
+        dropSeekButtons();
+        send(`fix active, playbackState=${session.playbackState}, playing=${anyPlaying()}`);
 
         return () => {
-            events.forEach((name) => document.removeEventListener(name, onEvent, true));
-            document.removeEventListener('visibilitychange', onVisibility);
+            document.removeEventListener('play', onPlay, true);
+            document.removeEventListener('playing', onPlay, true);
+            document.removeEventListener('pause', onStop, true);
+            document.removeEventListener('ended', onStop, true);
+            delete (session as unknown as Record<string, unknown>).playbackState;
         };
     }, []);
 
