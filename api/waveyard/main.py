@@ -1,0 +1,146 @@
+import logging
+import threading
+import time
+
+from fastapi import Depends, FastAPI, Header, HTTPException
+from pydantic import BaseModel
+
+from . import config, db, importer, navidrome, sources, storage
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+log = logging.getLogger("waveyard")
+
+MUST_CHANGE = "must_change_password"
+
+app = FastAPI(title="Waveyard API", docs_url=None, redoc_url=None, openapi_url=None)
+
+_token_cache: dict[str, tuple[float, dict]] = {}
+_token_lock = threading.Lock()
+
+
+def require_user(x_nd_authorization: str = Header(default="")) -> dict:
+    token = x_nd_authorization.removeprefix("Bearer ").strip()
+    if not token:
+        raise HTTPException(401, "not authenticated")
+    with _token_lock:
+        cached = _token_cache.get(token)
+        if cached and time.time() - cached[0] < 60:
+            return {**cached[1], "_token": token}
+    try:
+        user = navidrome.current_user(token)
+    except navidrome.NavidromeError as exc:
+        raise HTTPException(401, str(exc))
+    with _token_lock:
+        _token_cache[token] = (time.time(), user)
+    return {**user, "_token": token}
+
+
+class ImportRequest(BaseModel):
+    url: str
+
+
+class PasswordRequest(BaseModel):
+    currentPassword: str
+    newPassword: str
+
+
+@app.on_event("startup")
+def startup() -> None:
+    config.MUSIC_DIR.mkdir(parents=True, exist_ok=True)
+    config.PLAYLIST_DIR.mkdir(parents=True, exist_ok=True)
+
+    def bootstrap() -> None:
+        if not navidrome.wait_until_ready():
+            log.error("Navidrome did not become ready")
+            return
+        if navidrome.create_first_admin(config.ADMIN_USERNAME, config.ADMIN_INITIAL_PASSWORD):
+            db.set_setting(MUST_CHANGE, "1")
+
+    threading.Thread(target=bootstrap, daemon=True).start()
+    importer.start()
+
+
+@app.get("/waveyard/api/health")
+def health() -> dict:
+    return {"ok": True}
+
+
+@app.get("/waveyard/api/me")
+def me(user: dict = Depends(require_user)) -> dict:
+    return {
+        "username": user["userName"],
+        "mustChangePassword": db.get_setting(MUST_CHANGE) == "1",
+    }
+
+
+@app.post("/waveyard/api/password")
+def change_password(body: PasswordRequest, user: dict = Depends(require_user)) -> dict:
+    new = body.newPassword
+    if len(new) < config.MIN_PASSWORD_LENGTH:
+        raise HTTPException(400, f"password must be at least {config.MIN_PASSWORD_LENGTH} characters")
+    if new == body.currentPassword or new == config.ADMIN_INITIAL_PASSWORD:
+        raise HTTPException(400, "new password must differ from the current one")
+    try:
+        navidrome.change_password(user["_token"], user, body.currentPassword, new)
+    except navidrome.NavidromeError as exc:
+        raise HTTPException(400, str(exc))
+    db.set_setting(MUST_CHANGE, "0")
+    return {"ok": True}
+
+
+@app.get("/waveyard/api/storage")
+def get_storage(_user: dict = Depends(require_user)) -> dict:
+    return storage.summary()
+
+
+@app.get("/waveyard/api/imports")
+def get_imports(_user: dict = Depends(require_user)) -> dict:
+    return {"imports": importer.list_imports(), "storage": storage.summary()}
+
+
+@app.post("/waveyard/api/imports")
+def post_import(body: ImportRequest, _user: dict = Depends(require_user)) -> dict:
+    if storage.summary()["full"]:
+        raise HTTPException(507, "storage limit reached")
+    try:
+        return importer.create_import(body.url)
+    except sources.UnsupportedLink as exc:
+        raise HTTPException(400, str(exc))
+
+
+@app.post("/waveyard/api/imports/{import_id}/refresh")
+def post_refresh(import_id: str, _user: dict = Depends(require_user)) -> dict:
+    try:
+        return importer.refresh_import(import_id)
+    except KeyError:
+        raise HTTPException(404, "import not found")
+
+
+@app.delete("/waveyard/api/imports/{import_id}")
+def delete_import(import_id: str, deleteFiles: bool = True, user: dict = Depends(require_user)) -> dict:
+    job = importer.get_import(import_id)
+    if not job:
+        raise HTTPException(404, "import not found")
+    if job["status"] in importer.ACTIVE:
+        raise HTTPException(409, "import is still running")
+    playlist = _navidrome_playlist_for(user["_token"], import_id)
+    importer.delete_import(import_id, deleteFiles)
+    if playlist:
+        navidrome.delete_playlist(user["_token"], playlist["id"])
+    return {"ok": True}
+
+
+@app.get("/waveyard/api/playlists/{playlist_id}")
+def playlist_import(playlist_id: str, user: dict = Depends(require_user)) -> dict:
+    """Maps a Navidrome playlist id to the Waveyard import it came from (if any)."""
+    playlist = navidrome.get_playlist(user["_token"], playlist_id)
+    import_id = importer.import_id_from_path((playlist or {}).get("path"))
+    job = importer.get_import(import_id) if import_id else None
+    return {"import": job}
+
+
+def _navidrome_playlist_for(token: str, import_id: str) -> dict | None:
+    for p in navidrome.list_playlists(token):
+        if importer.import_id_from_path(p.get("path")) == import_id:
+            return p
+    return None

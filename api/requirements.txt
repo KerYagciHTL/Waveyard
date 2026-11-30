@@ -1,0 +1,6 @@
+spotdl==4.6.0
+yt-dlp[default]==2026.11.23
+fastapi
+uvicorn
+httpx
+mutagen
