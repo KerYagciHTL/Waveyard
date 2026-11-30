@@ -1,6 +1,49 @@
 import { useEffect } from 'react';
 
+import { isIOS } from '/@/renderer/features/waveyard/components/preferences-sync';
 import { useAuthStore } from '/@/renderer/store';
+
+// Remember every Media Session action handler the player registers, so they can be registered
+// again once the audible element has become "Now Playing": iOS ignores handlers registered before
+// that and falls back to +-10s buttons without working seek. Installed at module load, before
+// the player mounts. The +-10s handlers are dropped so iOS shows previous/next track instead.
+const handlers = new Map<MediaSessionAction, MediaSessionActionHandler | null>();
+const IOS_SKIPPED: MediaSessionAction[] = ['seekbackward', 'seekforward'];
+const session = typeof navigator !== 'undefined' && isIOS() ? navigator.mediaSession : undefined;
+const originalSetActionHandler = session?.setActionHandler.bind(session);
+
+if (session && originalSetActionHandler) {
+    session.setActionHandler = (action, handler) => {
+        handlers.set(action, handler);
+        try {
+            originalSetActionHandler(action, IOS_SKIPPED.includes(action) ? null : handler);
+        } catch {
+            // action not supported by this browser
+        }
+    };
+}
+
+const reRegisterHandlers = () => {
+    if (!session || !originalSetActionHandler) return;
+    handlers.forEach((handler, action) => {
+        try {
+            originalSetActionHandler(action, null);
+            originalSetActionHandler(action, IOS_SKIPPED.includes(action) ? null : handler);
+        } catch {
+            // ignore
+        }
+    });
+    // Re-assigning the metadata makes iOS rebuild the Now Playing card for the current element.
+    const meta = session.metadata;
+    if (meta) {
+        session.metadata = new MediaMetadata({
+            album: meta.album,
+            artist: meta.artist,
+            artwork: [...meta.artwork],
+            title: meta.title,
+        });
+    }
+};
 
 /**
  * iOS lock screen / home screen fixes.
@@ -15,7 +58,6 @@ import { useAuthStore } from '/@/renderer/store';
  */
 export const WaveyardIOSMediaSession = () => {
     useEffect(() => {
-        const session = navigator.mediaSession;
         if (!session) return undefined;
 
         const send = (line: string) => {
@@ -55,18 +97,9 @@ export const WaveyardIOSMediaSession = () => {
             });
         }
 
-        const dropSeekButtons = () => {
-            try {
-                session.setActionHandler('seekbackward', null);
-                session.setActionHandler('seekforward', null);
-            } catch {
-                // not supported
-            }
-        };
-
-        const onPlay = () => {
+        const onPlay = (e: Event) => {
             setReal('playing');
-            dropSeekButtons();
+            if (e.type === 'playing') reRegisterHandlers();
         };
         const onStop = () => {
             // During a gapless hand-over the old element pauses before the new one plays.
@@ -77,7 +110,6 @@ export const WaveyardIOSMediaSession = () => {
         document.addEventListener('playing', onPlay, true);
         document.addEventListener('pause', onStop, true);
         document.addEventListener('ended', onStop, true);
-        dropSeekButtons();
         send(`fix active, playbackState=${session.playbackState}, playing=${anyPlaying()}`);
 
         return () => {
