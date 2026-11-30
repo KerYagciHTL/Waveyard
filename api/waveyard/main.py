@@ -83,6 +83,8 @@ def change_password(body: PasswordRequest, user: dict = Depends(require_user)) -
     try:
         navidrome.change_password(user["_token"], user, body.currentPassword, new)
     except navidrome.NavidromeError as exc:
+        if "passwordDoesNotMatch" in str(exc):
+            raise HTTPException(400, "wrong_current_password")
         raise HTTPException(400, str(exc))
     db.set_setting(MUST_CHANGE, "0")
     return {"ok": True}

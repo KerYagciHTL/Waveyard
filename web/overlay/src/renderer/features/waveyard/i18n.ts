@@ -39,6 +39,7 @@ const en = {
     tracks: '{{done}} / {{total}} songs',
     tracksFailed: '{{failed}} not found',
     urlPlaceholder: 'https://open.spotify.com/playlist/...',
+    wrongCurrentPassword: 'The current password is wrong',
 };
 
 type Dict = typeof en;
@@ -82,6 +83,7 @@ const de: Dict = {
     tracks: '{{done}} / {{total}} Songs',
     tracksFailed: '{{failed}} nicht gefunden',
     urlPlaceholder: 'https://open.spotify.com/playlist/...',
+    wrongCurrentPassword: 'Das aktuelle Passwort ist falsch',
 };
 
 const format = (text: string, vars?: Record<string, number | string>) =>

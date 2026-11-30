@@ -173,23 +173,17 @@ def download_youtube(entry: Entry) -> Path | None:
     import yt_dlp
     from mutagen.mp4 import MP4
 
-    url = f"https://www.youtube.com/watch?v={entry.source_id}"
-    with yt_dlp.YoutubeDL({"quiet": True, "noplaylist": True}) as y:
-        info = y.extract_info(url, download=False)
-    artist, title, album = _clean_meta(info)
-    target_dir = config.MUSIC_DIR / _safe(artist) / _safe(album)
-    target_dir.mkdir(parents=True, exist_ok=True)
-    base = target_dir / _safe(title)
-    final = base.with_suffix(".m4a")
-    if final.exists():
-        return final
-
+    # Download in one yt-dlp session (format URLs are bound to it) into a hidden staging
+    # folder, then tag and move the file to Artist/Album/Title.m4a.
+    incoming = config.MUSIC_DIR / ".incoming"
+    incoming.mkdir(parents=True, exist_ok=True)
+    stem = incoming / entry.source_id
     opts = {
         "quiet": True,
         "noprogress": True,
         "noplaylist": True,
         "format": "bestaudio[ext=m4a]/bestaudio",
-        "outtmpl": str(base) + ".%(ext)s",
+        "outtmpl": str(stem) + ".%(ext)s",
         "writethumbnail": True,
         "postprocessors": [
             {"key": "FFmpegExtractAudio", "preferredcodec": "m4a"},
@@ -206,20 +200,34 @@ def download_youtube(entry: Entry) -> Path | None:
             ]
         },
     }
-    with yt_dlp.YoutubeDL(opts) as y:
-        y.process_ie_result(info, download=True)
-    if not final.exists():
-        return None
+    staged = stem.with_suffix(".m4a")
+    try:
+        with yt_dlp.YoutubeDL(opts) as y:
+            info = y.extract_info(f"https://www.youtube.com/watch?v={entry.source_id}", download=True)
+        if not staged.exists():
+            return None
 
-    tags = MP4(final)
-    tags["\xa9nam"] = [title]
-    tags["\xa9ART"] = [artist]
-    tags["aART"] = [artist]
-    tags["\xa9alb"] = [album]
-    if info.get("release_year") or info.get("upload_date"):
-        tags["\xa9day"] = [str(info.get("release_year") or info["upload_date"][:4])]
-    tags.save()
-    return final
+        artist, title, album = _clean_meta(info)
+        target_dir = config.MUSIC_DIR / _safe(artist) / _safe(album)
+        target_dir.mkdir(parents=True, exist_ok=True)
+        final = target_dir / (_safe(title) + ".m4a")
+        if final.exists():
+            return final
+
+        tags = MP4(staged)
+        tags["\xa9nam"] = [title]
+        tags["\xa9ART"] = [artist]
+        tags["aART"] = [artist]
+        tags["\xa9alb"] = [album]
+        year = info.get("release_year") or (info.get("upload_date") or "")[:4]
+        if year:
+            tags["\xa9day"] = [str(year)]
+        tags.save()
+        staged.replace(final)
+        return final
+    finally:
+        for leftover in incoming.glob(f"{entry.source_id}.*"):
+            leftover.unlink(missing_ok=True)
 
 
 def resolve(source: str, url: str) -> Resolved:

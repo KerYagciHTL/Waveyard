@@ -85,7 +85,11 @@ const PasswordForm = () => {
             toast.success({ message: dict.passwordChanged });
             await queryClient.invalidateQueries({ queryKey: ['waveyard'] });
         } catch (error) {
-            toast.error({ message: (error as Error).message });
+            const message = (error as Error).message;
+            toast.error({
+                message:
+                    message === 'wrong_current_password' ? dict.wrongCurrentPassword : message,
+            });
         } finally {
             setLoading(false);
         }
