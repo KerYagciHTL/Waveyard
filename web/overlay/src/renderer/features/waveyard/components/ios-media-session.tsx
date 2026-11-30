@@ -97,26 +97,86 @@ export const WaveyardIOSMediaSession = () => {
             });
         }
 
-        const onPlay = (e: Event) => {
-            setReal('playing');
-            if (e.type === 'playing') reRegisterHandlers();
+        // iOS attaches the lock screen card to an idle element once that element has fully
+        // buffered the next song (0:00, "paused"). So the idle element only loads metadata, and
+        // switches to full buffering in the last seconds of the current song so the hand-over
+        // stays gapless (a silent gap while locked can get the page frozen by iOS).
+        const PRELOAD_AHEAD_SECONDS = 20;
+        const describe = () =>
+            audios()
+                .map((el, i) => {
+                    const src = el.currentSrc.startsWith('data:')
+                        ? 'EMPTY'
+                        : (el.currentSrc.match(/id=([^&]+)/)?.[1]?.slice(0, 6) ?? '-');
+                    return `a${i}[${src} ${el.paused ? 'paused' : 'PLAY'} t=${el.currentTime.toFixed(0)}/${Number.isFinite(el.duration) ? el.duration.toFixed(0) : '-'} rs=${el.readyState} pre=${el.preload}]`;
+                })
+                .join(' ');
+        const log = (what: string, target?: EventTarget | null) =>
+            send(
+                `${what}@a${audios().indexOf(target as HTMLAudioElement)} ms=${session.playbackState} title=${session.metadata?.title ?? '-'} | ${describe()}`,
+            );
+
+        const idleOnly = (except?: HTMLMediaElement) => {
+            audios().forEach((el) => {
+                if (el !== except && el.paused) el.preload = 'metadata';
+            });
         };
-        const onStop = () => {
+
+        const onPlay = (e: Event) => {
+            const target = e.target as HTMLMediaElement;
+            target.preload = 'auto';
+            setReal('playing');
+            if (e.type === 'playing') {
+                idleOnly(target);
+                reRegisterHandlers();
+                log('playing', target);
+            }
+        };
+        const onStop = (e: Event) => {
+            const target = e.target as HTMLMediaElement;
             // During a gapless hand-over the old element pauses before the new one plays.
             setReal(anyPlaying() ? 'playing' : 'paused');
+            if (anyPlaying()) target.preload = 'metadata';
+            log(e.type, target);
+        };
+        let preloadedFor: HTMLMediaElement | null = null;
+        const onTimeUpdate = (e: Event) => {
+            const target = e.target as HTMLMediaElement;
+            if (target.paused || !Number.isFinite(target.duration)) return;
+            const remaining = target.duration - target.currentTime;
+            if (remaining > PRELOAD_AHEAD_SECONDS) {
+                if (preloadedFor === target) preloadedFor = null;
+                return;
+            }
+            if (preloadedFor === target) return;
+            preloadedFor = target;
+            audios().forEach((el) => {
+                if (el !== target && el.paused) el.preload = 'auto';
+            });
+            log('preload-next', target);
+        };
+        const onLoadStart = (e: Event) => {
+            const target = e.target as HTMLMediaElement;
+            if (target.paused && anyPlaying()) target.preload = 'metadata';
+            log('loadstart', target);
         };
 
         document.addEventListener('play', onPlay, true);
         document.addEventListener('playing', onPlay, true);
         document.addEventListener('pause', onStop, true);
         document.addEventListener('ended', onStop, true);
-        send(`fix active, playbackState=${session.playbackState}, playing=${anyPlaying()}`);
+        document.addEventListener('timeupdate', onTimeUpdate, true);
+        document.addEventListener('loadstart', onLoadStart, true);
+        idleOnly();
+        log('fix active (preload v1)');
 
         return () => {
             document.removeEventListener('play', onPlay, true);
             document.removeEventListener('playing', onPlay, true);
             document.removeEventListener('pause', onStop, true);
             document.removeEventListener('ended', onStop, true);
+            document.removeEventListener('timeupdate', onTimeUpdate, true);
+            document.removeEventListener('loadstart', onLoadStart, true);
             delete (session as unknown as Record<string, unknown>).playbackState;
         };
     }, []);
