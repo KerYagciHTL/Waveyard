@@ -1,0 +1,51 @@
+.sidebar-section {
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    gap: var(--theme-spacing-xs, 0.25rem);
+    padding: var(--theme-spacing-sm, 0.5rem) var(--theme-spacing-md, 0.75rem);
+    border-top: 1px solid var(--theme-colors-border, rgb(255 255 255 / 8%));
+}
+
+.meter {
+    padding: 0.25rem 0.5rem 0.5rem;
+    text-decoration: none;
+    cursor: pointer;
+    border-radius: var(--theme-radius-md, 6px);
+}
+
+.meter-link {
+    color: inherit;
+    text-decoration: none;
+}
+
+.page {
+    width: 100%;
+    max-width: 960px;
+    padding: var(--theme-spacing-lg, 1.5rem);
+    margin: 0 auto;
+}
+
+.card {
+    padding: var(--theme-spacing-md, 1rem);
+    background: var(--theme-colors-surface);
+    border-radius: var(--theme-card-default-radius, 8px);
+}
+
+.import-row {
+    padding: var(--theme-spacing-md, 1rem);
+    background: var(--theme-colors-surface);
+    border-radius: var(--theme-card-default-radius, 8px);
+}
+
+.import-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.source-badge {
+    flex-shrink: 0;
+    text-transform: none;
+}

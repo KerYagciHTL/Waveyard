@@ -1,0 +1,64 @@
+name: waveyard
+
+services:
+  navidrome:
+    image: deluan/navidrome:${NAVIDROME_VERSION:-0.65.0}
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    environment:
+      ND_MUSICFOLDER: /music
+      ND_DATAFOLDER: /data
+      # Playlists created by imports are .m3u files in this folder of the library.
+      ND_PLAYLISTSPATH: _playlists
+      ND_AUTOIMPORTPLAYLISTS: "true"
+      ND_SCANNER_SCHEDULE: "@every 15m"
+      ND_SCANNER_WATCHERWAIT: 5s
+      ND_ENABLEINSIGHTSCOLLECTOR: "false"
+      ND_ENABLESHARING: "false"
+      ND_ENABLEUSEREDITING: "false"
+      ND_LOGLEVEL: info
+    volumes:
+      - ${WAVEYARD_DATA_DIR:-./data}/navidrome:/data
+      - ${WAVEYARD_MUSIC_DIR:-./data/music}:/music:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4533/ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: ./api
+    image: waveyard-api:local
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    environment:
+      NAVIDROME_URL: http://navidrome:4533
+      WAVEYARD_USERNAME: ${WAVEYARD_USERNAME:-admin}
+      WAVEYARD_INITIAL_PASSWORD: ${WAVEYARD_INITIAL_PASSWORD:-changeme}
+      WAVEYARD_STORAGE_LIMIT_GB: ${WAVEYARD_STORAGE_LIMIT_GB:-10}
+      SPOTIFY_CLIENT_ID: ${SPOTIFY_CLIENT_ID:-}
+      SPOTIFY_CLIENT_SECRET: ${SPOTIFY_CLIENT_SECRET:-}
+    volumes:
+      - ${WAVEYARD_DATA_DIR:-./data}/api:/data
+      - ${WAVEYARD_MUSIC_DIR:-./data/music}:/music
+    depends_on:
+      navidrome:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ./web
+      args:
+        FEISHIN_VERSION: ${FEISHIN_VERSION:-v1.17.0}
+    image: waveyard-web:local
+    restart: unless-stopped
+    environment:
+      SERVER_URL: ${WAVEYARD_PUBLIC_URL:?set WAVEYARD_PUBLIC_URL in .env}
+      SERVER_NAME: ${WAVEYARD_SERVER_NAME:-Waveyard}
+      FS_GENERAL_LANGUAGE: ${WAVEYARD_LANGUAGE:-en}
+      FS_PLAYBACK_WEB_AUDIO: "true"
+    ports:
+      - "${WAVEYARD_BIND:-127.0.0.1}:${WAVEYARD_PORT:-4533}:9180"
+    depends_on:
+      - navidrome
+      - api

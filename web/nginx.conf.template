@@ -1,0 +1,69 @@
+map $http_upgrade $connection_upgrade {
+  default upgrade;
+  ''      close;
+}
+
+server {
+  listen 9180;
+  listen [::]:9180;
+  server_tokens off;
+  sendfile on;
+  default_type application/octet-stream;
+  client_max_body_size 50m;
+
+  gzip on;
+  gzip_vary on;
+  gzip_min_length 256;
+  gzip_proxied any;
+  gzip_types text/plain text/css application/json application/javascript text/javascript image/svg+xml;
+
+  # --- Navidrome: native API (web player), auth, Subsonic API (mobile apps), shares
+  location ~ ^/(api|auth|rest|share|backgrounds)(/|$) {
+    proxy_pass ${NAVIDROME_UPSTREAM};
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+    proxy_buffering off;
+    proxy_read_timeout 3600s;
+  }
+
+  # Navidrome's own UI is not exposed: Waveyard is the only web UI.
+  location /app {
+    return 302 /;
+  }
+
+  # --- Waveyard API
+  location /waveyard/api/ {
+    proxy_pass ${API_UPSTREAM};
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_read_timeout 120s;
+  }
+
+  # --- Feishin web player
+  location = /settings.js {
+    alias /etc/nginx/conf.d/settings.js;
+    add_header Cache-Control "no-store";
+  }
+
+  location = /index.html {
+    root /usr/share/nginx/html;
+    add_header Cache-Control "no-cache";
+  }
+
+  location /assets/ {
+    root /usr/share/nginx/html;
+    add_header Cache-Control "public, max-age=31536000, immutable";
+  }
+
+  location / {
+    root /usr/share/nginx/html;
+    try_files $uri $uri/ /index.html;
+  }
+}

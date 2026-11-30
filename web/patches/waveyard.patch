@@ -1,0 +1,149 @@
+diff --git a/src/renderer/features/playlists/components/playlist-detail-song-list-header.tsx b/src/renderer/features/playlists/components/playlist-detail-song-list-header.tsx
+index e503fd3..716c882 100644
+--- a/src/renderer/features/playlists/components/playlist-detail-song-list-header.tsx
++++ b/src/renderer/features/playlists/components/playlist-detail-song-list-header.tsx
+@@ -19,6 +19,7 @@ import {
+ import { LibraryHeaderBar } from '/@/renderer/features/shared/components/library-header-bar';
+ import { ListSearchInput } from '/@/renderer/features/shared/components/list-search-input';
+ import { getPlaylistLeafName } from '/@/renderer/features/sidebar/components/playlist-folder-tree';
++import { WaveyardPlaylistRefreshButton } from '/@/renderer/features/waveyard/components/playlist-refresh-button';
+ import { AppRoute } from '/@/renderer/router/routes';
+ import {
+     useCurrentServer,
+@@ -189,6 +190,7 @@ export const PlaylistDetailSongListHeader = ({
+                         >
+                             {itemCount}
+                         </LibraryHeaderBar.Badge>
++                        <WaveyardPlaylistRefreshButton playlistId={playlistId} />
+                     </LibraryHeaderBar>
+                     <ListSearchInput />
+                 </PageHeader>
+@@ -236,10 +238,13 @@ export const PlaylistDetailSongListHeader = ({
+                                 </Text>
+                             </Spoiler>
+                         ) : null}
+-                        <LibraryHeaderMenu
+-                            onPlay={(type) => handlePlay(type)}
+-                            onShuffle={() => handlePlay(Play.SHUFFLE)}
+-                        />
++                        <Group gap="sm">
++                            <LibraryHeaderMenu
++                                onPlay={(type) => handlePlay(type)}
++                                onShuffle={() => handlePlay(Play.SHUFFLE)}
++                            />
++                            <WaveyardPlaylistRefreshButton playlistId={playlistId} />
++                        </Group>
+                     </Stack>
+                 </LibraryHeader>
+             )}
+diff --git a/src/renderer/features/sidebar/components/mobile-sidebar.tsx b/src/renderer/features/sidebar/components/mobile-sidebar.tsx
+index 2018a8e..b468901 100644
+--- a/src/renderer/features/sidebar/components/mobile-sidebar.tsx
++++ b/src/renderer/features/sidebar/components/mobile-sidebar.tsx
+@@ -12,6 +12,7 @@ import {
+     SidebarSharedPlaylistList,
+     useSidebarPlaylistAddDragMonitor,
+ } from '/@/renderer/features/sidebar/components/sidebar-playlist-list';
++import { WaveyardSidebarSection } from '/@/renderer/features/waveyard/components/sidebar-section';
+ import {
+     SidebarItemType,
+     useSidebarItems,
+@@ -109,6 +110,7 @@ export const MobileSidebar = () => {
+                     {sidebarPlaylistList && <MobileSidebarPlaylistSection />}
+                 </Accordion>
+             </ScrollArea>
++            <WaveyardSidebarSection />
+         </div>
+     );
+ };
+diff --git a/src/renderer/features/sidebar/components/sidebar.tsx b/src/renderer/features/sidebar/components/sidebar.tsx
+index 777b19e..ee7c9fb 100644
+--- a/src/renderer/features/sidebar/components/sidebar.tsx
++++ b/src/renderer/features/sidebar/components/sidebar.tsx
+@@ -21,6 +21,7 @@ import {
+     SidebarSharedPlaylistList,
+     useSidebarPlaylistAddDragMonitor,
+ } from '/@/renderer/features/sidebar/components/sidebar-playlist-list';
++import { WaveyardSidebarSection } from '/@/renderer/features/waveyard/components/sidebar-section';
+ import {
+     useAppStore,
+     useAppStoreActions,
+@@ -160,6 +161,7 @@ export const Sidebar = () => {
+                     {sidebarPlaylistList && <SidebarPlaylistSection />}
+                 </Accordion>
+             </ScrollArea>
++            <WaveyardSidebarSection />
+             <AnimatePresence initial={false} mode="popLayout">
+                 {showImage && <SidebarImage />}
+             </AnimatePresence>
+diff --git a/src/renderer/router/app-outlet.tsx b/src/renderer/router/app-outlet.tsx
+index 54de24d..b2a2571 100644
+--- a/src/renderer/router/app-outlet.tsx
++++ b/src/renderer/router/app-outlet.tsx
+@@ -4,6 +4,7 @@ import { shallow } from 'zustand/shallow';
+ 
+ import { normalizeServerUrl } from '/@/renderer/features/action-required/utils/server-lock';
+ import { isServerLock } from '/@/renderer/features/action-required/utils/window-properties';
++import { WaveyardPasswordGate } from '/@/renderer/features/waveyard/components/password-gate';
+ import { AppRoute } from '/@/renderer/router/routes';
+ import { useAuthStore, useAuthStoreActions } from '/@/renderer/store';
+ import { ServerType } from '/@/shared/types/domain-types';
+@@ -63,5 +64,10 @@ export const AppOutlet = () => {
+         return <Navigate replace to={AppRoute.ACTION_REQUIRED} />;
+     }
+ 
+-    return <Outlet />;
++    return (
++        <>
++            <Outlet />
++            <WaveyardPasswordGate />
++        </>
++    );
+ };
+diff --git a/src/renderer/router/app-router.tsx b/src/renderer/router/app-router.tsx
+index 4099195..eb09d2f 100644
+--- a/src/renderer/router/app-router.tsx
++++ b/src/renderer/router/app-router.tsx
+@@ -86,6 +86,8 @@ const FavoritesRoute = lazy(() => import('/@/renderer/features/favorites/routes/
+ 
+ const SettingsRoute = lazy(() => import('/@/renderer/features/settings/routes/settings-route'));
+ 
++const WaveyardImportRoute = lazy(() => import('/@/renderer/features/waveyard/routes/import-route'));
++
+ const LazyLyricsSettingsContextModal = lazy(() =>
+     import('/@/renderer/features/lyrics/components/lyrics-settings-modal').then((module) => ({
+         default: module.LyricsSettingsContextModal,
+@@ -238,6 +240,10 @@ export const AppRouter = () => {
+                                             element={<SettingsRoute />}
+                                             path={AppRoute.SETTINGS}
+                                         />
++                                        <Route
++                                            element={<WaveyardImportRoute />}
++                                            path={AppRoute.WAVEYARD_IMPORT}
++                                        />
+                                         <Route
+                                             element={<NowPlayingRoute />}
+                                             path={AppRoute.NOW_PLAYING}
+diff --git a/src/renderer/router/routes.ts b/src/renderer/router/routes.ts
+index 4a1e68c..9c20ae8 100644
+--- a/src/renderer/router/routes.ts
++++ b/src/renderer/router/routes.ts
+@@ -32,4 +32,5 @@ export enum AppRoute {
+     SEARCH = '/search/:itemType',
+     SERVERS = '/servers',
+     SETTINGS = '/settings',
++    WAVEYARD_IMPORT = '/import',
+ }
+diff --git a/src/renderer/store/player.store.ts b/src/renderer/store/player.store.ts
+index 68edda5..c650dad 100644
+--- a/src/renderer/store/player.store.ts
++++ b/src/renderer/store/player.store.ts
+@@ -356,7 +356,7 @@ const initialState: State = {
+         shuffle: PlayerShuffle.NONE,
+         speed: 1,
+         status: PlayerStatus.PAUSED,
+-        transitionType: PlayerStyle.GAPLESS,
++        transitionType: PlayerStyle.CROSSFADE,
+         volume: 30,
+     },
+     queue: {
