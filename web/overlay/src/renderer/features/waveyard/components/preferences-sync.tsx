@@ -3,6 +3,7 @@ import { shallow } from 'zustand/shallow';
 
 import { waveyardFetch } from '/@/renderer/features/waveyard/api';
 import { usePlayerStoreBase } from '/@/renderer/store/player.store';
+import { useSettingsStore } from '/@/renderer/store/settings.store';
 import { CrossfadeStyle, PlayerStyle } from '/@/shared/types/types';
 
 type Playback = {
@@ -17,9 +18,38 @@ const pick = (player: Playback): Playback => ({
     transitionType: player.transitionType,
 });
 
+/** iPhone / iPad (iPadOS reports itself as a Mac, so also check for touch). */
+export const isIOS = () =>
+    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+/**
+ * iOS suspends Web Audio as soon as the screen locks, so routing playback through it means
+ * silence on the lock screen. Plain <audio> keeps playing in the background, but iOS does not
+ * let web pages change its volume, so a crossfade is impossible there: use gapless instead.
+ * Returns true when the page has to reload for the audio engine change to take effect.
+ */
+const prepareIOSPlayback = () => {
+    const audioSession = (navigator as Navigator & { audioSession?: { type: string } })
+        .audioSession;
+    if (audioSession) audioSession.type = 'playback';
+
+    const player = usePlayerStoreBase.getState();
+    if (player.player.transitionType !== PlayerStyle.GAPLESS) {
+        player.setTransitionType(PlayerStyle.GAPLESS);
+    }
+
+    const settings = useSettingsStore.getState();
+    if (settings.playback.webAudio) {
+        settings.actions.setSettings({ playback: { webAudio: false } });
+        return true;
+    }
+    return false;
+};
+
 const applyRemote = (remote: Partial<Playback>) => {
     const state = usePlayerStoreBase.getState();
-    if (Object.values(PlayerStyle).includes(remote.transitionType as PlayerStyle)) {
+    if (!isIOS() && Object.values(PlayerStyle).includes(remote.transitionType as PlayerStyle)) {
         state.setTransitionType(remote.transitionType as PlayerStyle);
     }
     if (Object.values(CrossfadeStyle).includes(remote.crossfadeStyle as CrossfadeStyle)) {
@@ -40,6 +70,13 @@ export const WaveyardPreferencesSync = () => {
     useEffect(() => {
         if (!hydrated) return undefined;
 
+        const ios = isIOS();
+        if (ios && prepareIOSPlayback()) {
+            // The audio engine is created at startup; give the settings store a moment to persist.
+            setTimeout(() => window.location.reload(), 300);
+            return undefined;
+        }
+
         let ready = false;
         let applying = false;
         let saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -59,7 +96,7 @@ export const WaveyardPreferencesSync = () => {
                     applying = true;
                     applyRemote(data.playback);
                     applying = false;
-                } else {
+                } else if (!ios) {
                     // First device: seed the server with this device's settings.
                     await save(pick(usePlayerStoreBase.getState().player as Playback));
                 }
@@ -72,7 +109,8 @@ export const WaveyardPreferencesSync = () => {
         const unsubscribe = usePlayerStoreBase.subscribe(
             (state) => pick(state.player as Playback),
             (playback) => {
-                if (!ready || applying) return;
+                // iOS runs its own forced settings and must not overwrite the other devices.
+                if (!ready || applying || ios) return;
                 clearTimeout(saveTimer);
                 saveTimer = setTimeout(() => save(playback), 800);
             },
