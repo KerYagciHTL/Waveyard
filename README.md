@@ -1,7 +1,7 @@
 # Waveyard
 
 **Your own Spotify-like music server, self-hosted in Docker.**
-Import your Spotify and YouTube playlists, stream them with crossfade on your PC and phone, and keep your library inside a size limit you choose.
+Import your Spotify and YouTube playlists, stream them with crossfade on your PC and phone, share the server with friends or family, and keep every library inside a size limit you choose.
 
 Waveyard does not reinvent the wheel. It combines proven open-source projects and adds the missing pieces:
 
@@ -9,25 +9,27 @@ Waveyard does not reinvent the wheel. It combines proven open-source projects an
 |------|--------------|
 | [Navidrome](https://github.com/navidrome/navidrome) | Music server: library, playlists, streaming, Subsonic API for mobile apps |
 | [Feishin](https://github.com/jeffvli/feishin) (web) | The player in your browser: Spotify-like UI, queue, crossfade, lyrics |
-| Waveyard API | Imports playlists via [spotDL](https://github.com/spotDL/spotify-downloader) and [yt-dlp](https://github.com/yt-dlp/yt-dlp), enforces the storage limit, handles the first-login password change |
-| Waveyard UI | A few additions built into Feishin: **Import page**, **storage meter**, **"Refresh" button** on imported playlists, **forced password change** |
+| Waveyard API | Imports playlists via [spotDL](https://github.com/spotDL/spotify-downloader) and [yt-dlp](https://github.com/yt-dlp/yt-dlp), manages accounts, enforces the storage limits, handles the first-login password change |
+| Waveyard UI | A few additions built into Feishin: **Import page**, **Users page**, **storage meter**, **"Refresh" button** on imported playlists, **forced password change** |
 
 ## Features
 
-- **One address, one login.** Player, import and mobile apps all live under one domain and use the same single account.
-- **Forced password change** on first login. You configure a temporary password, the app makes you replace it.
+- **One address for everything.** Player, import and mobile apps all live under one domain and use the same login.
+- **Multiple accounts.** The admin adds and deletes users and gives each one a storage limit. Every account has its own library and playlists and sees nothing of the others.
+- **Forced password change** on first login. Every new account starts with a temporary password that has to be replaced.
 - **Import from Spotify** (playlists, albums, tracks) and **YouTube / YouTube Music** (videos, playlists). Paste a link, done.
 - **Cover art included.** Spotify imports get the official artwork, YouTube imports get the thumbnail cropped to a square.
 - **Snapshot playlists with a "Refresh" button.** An import is a snapshot. Click *Refresh* on the playlist to pull in new songs from the original.
-- **Storage limit** (default 10 GB) with a live meter in the sidebar. Imports stop cleanly when the limit is reached.
+- **Storage limits** (default 10 GB in total, split between the accounts) with a live meter in the sidebar. Imports stop cleanly when an account's limit is reached.
 - **Crossfade and gapless playback**, smooth queue, media keys / lock-screen controls (Media Session API).
 - **Works on desktop and mobile browsers**, and with any Subsonic app (Symfonium, Tempo, Amperfy, play:Sub, Substreamer, ...) for offline listening.
 - English and German UI for the Waveyard parts, plus all of Feishin's languages.
 
 ## Screens
 
-- **Sidebar:** `Import` entry + storage bar (`3.2 GB of 10 GB used`)
+- **Sidebar:** `Import` entry, `Users` entry for the admin, storage bar (`3.2 GB of 10 GB used`)
 - **Import page:** paste a link, follow progress per playlist, refresh or delete imports
+- **Users page (admin):** add and delete users, set their storage limits, reset passwords
 - **Playlist page:** `Refresh` button next to Play/Shuffle for imported playlists
 
 ## Quick start
@@ -51,9 +53,9 @@ Then open `WAVEYARD_PUBLIC_URL` (or `http://<server-ip>:4533` if you set `WAVEYA
 | Variable | Default | Meaning |
 |----------|---------|---------|
 | `WAVEYARD_PUBLIC_URL` | *(required)* | Public URL of your Waveyard, e.g. `https://music.example.com` |
-| `WAVEYARD_USERNAME` | `admin` | The single account |
-| `WAVEYARD_INITIAL_PASSWORD` | `changeme` | Temporary password, must be changed at first login |
-| `WAVEYARD_STORAGE_LIMIT_GB` | `10` | Library size limit shown in the app and enforced on import |
+| `WAVEYARD_USERNAME` | `admin` | The admin account, created on the first start |
+| `WAVEYARD_INITIAL_PASSWORD` | `changeme` | Temporary admin password, must be changed at first login |
+| `WAVEYARD_STORAGE_LIMIT_GB` | `10` | Total storage. The admin splits it between the accounts |
 | `WAVEYARD_MUSIC_DIR` | `./data/music` | Music library on the host |
 | `WAVEYARD_DATA_DIR` | `./data` | Navidrome database and Waveyard state |
 | `WAVEYARD_BIND` / `WAVEYARD_PORT` | `127.0.0.1` / `4533` | Where the web UI listens |
@@ -63,7 +65,7 @@ Then open `WAVEYARD_PUBLIC_URL` (or `http://<server-ip>:4533` if you set `WAVEYA
 | `SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET` | *(empty)* | Optional own [Spotify API app](https://developer.spotify.com/dashboard), recommended if you import a lot |
 | `NAVIDROME_VERSION` / `FEISHIN_VERSION` | pinned | Upstream versions |
 
-The account is created automatically on the very first start. Changing `WAVEYARD_USERNAME` or `WAVEYARD_INITIAL_PASSWORD` later has no effect.
+The admin account is created automatically on the very first start and gets the whole storage. Changing `WAVEYARD_USERNAME` or `WAVEYARD_INITIAL_PASSWORD` later has no effect. Further accounts are added in the app (see [Users](#users)).
 
 ### Optional: a hard size limit
 
@@ -132,6 +134,17 @@ Importing, refreshing playlists and the storage meter are Waveyard features, so 
 - No crossfade. iOS does not let web pages change the volume of an audio element, and it suspends Web Audio when the screen locks. Waveyard therefore switches iPhones to gapless playback and plain `<audio>` automatically, so music keeps playing on the lock screen.
 - After a track change the lock-screen card can show "paused" at 0:00 while the next song plays. The music and the skip buttons work, only the display is wrong. Use a native app if that bothers you.
 
+### Users
+
+The admin sees **Users** in the sidebar. There you can:
+
+- **Add a user:** username, a temporary password and a storage limit. Share the address, username and password with them. At the first login they choose their own password.
+- **Change a limit:** type the new size in GB and click *Save*. All limits together can be at most `WAVEYARD_STORAGE_LIMIT_GB`. To give someone more, lower another limit first, your own included.
+- **Reset a password:** the user has to choose a new one at the next login.
+- **Delete a user:** removes the account, its playlists and every song it downloaded.
+
+Every account has its own music library. If two people import the same song, it is stored twice and counts for both. Users cannot see each other's songs or playlists, in the web app or in mobile apps.
+
 ### Importing
 
 1. Click **Import** in the sidebar.
@@ -145,13 +158,13 @@ Timing: songs download one after another, usually a few seconds each. Navidrome 
 
 If a YouTube video is deleted or blocked in your country, Waveyard searches YouTube Music for the same song (title plus matching length or artist) and uses that instead.
 
-Songs are stored as `Artist/Album/Title.m4a` with tags and cover art. A song that is in several playlists is only downloaded once.
+Songs are stored as `Artist/Album/Title.m4a` with tags and cover art, in the folder of the account that imported them. A song that is in several playlists of the same account is only downloaded once.
 
 **Refresh:** open an imported playlist and click **Refresh**, or use the refresh icon on the Import page. Waveyard re-reads the source, downloads new songs and updates the playlist to match the source again.
 
-**Delete:** the trash icon on the Import page removes the playlist and every downloaded song that no other import uses, which frees up storage.
+**Delete:** the trash icon on the Import page removes the playlist and every downloaded song that no other import of yours uses, which frees up storage.
 
-How it works: each import becomes an `.m3u` file in `<music>/_playlists/`, which Navidrome picks up as a normal playlist.
+How it works: each import becomes an `.m3u` file in the account's `_playlists/` folder, which Navidrome picks up as a normal playlist.
 
 ## Architecture
 
@@ -169,6 +182,7 @@ How it works: each import becomes an `.m3u` file in `<music>/_playlists/`, which
 
 - `web/`: Dockerfile that clones Feishin at a pinned tag, copies `web/overlay/` on top, applies `web/patches/waveyard.patch` (a small patch that mounts the new components), builds it and serves it with nginx.
 - `api/`: FastAPI service. It authenticates every request against Navidrome with the user's own session token, so there is no second login and no second password store.
+- Accounts: every account is a regular Navidrome user with its own library. The admin's music lives in `<music>/main`, every other account's in `<music>/users/<id>`. Navidrome admins always see all libraries, so the API creates a hidden Navidrome admin (`waveyard-system`, random password kept in the API's data folder) for creating users and libraries, and the Waveyard admin is an admin only inside Waveyard.
 - Navidrome's own web UI is not exposed. Waveyard is the only web UI.
 
 ### Updating
@@ -177,6 +191,8 @@ How it works: each import becomes an `.m3u` file in `<music>/_playlists/`, which
 git pull
 docker compose up -d --build
 ```
+
+Coming from a single-user version: the update moves the existing library into `<music>/main` on the first start. The next time the existing account logs in, it becomes the Waveyard admin with the whole storage. Songs, favorites and playlists are kept.
 
 To move to a newer Feishin, set `FEISHIN_VERSION` and rebuild. If the patch does not apply anymore, the build fails early, and the patch is short enough to fix by hand.
 

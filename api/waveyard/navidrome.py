@@ -73,29 +73,6 @@ def current_user(token: str) -> dict:
     return r.json()
 
 
-def change_password(token: str, user: dict, current: str, new: str) -> None:
-    body = {
-        "id": user["id"],
-        "userName": user["userName"],
-        "name": user.get("name") or user["userName"],
-        "email": user.get("email") or "",
-        "isAdmin": user.get("isAdmin", False),
-        "currentPassword": current,
-        "password": new,
-    }
-    with _client() as c:
-        r = c.put(f"/api/user/{user['id']}", headers=_auth(token), json=body)
-    if r.status_code != 200:
-        message = "password change failed"
-        try:
-            errors = r.json().get("errors") or {}
-            if errors:
-                message = "; ".join(f"{k}: {v}" for k, v in errors.items())
-        except Exception:
-            pass
-        raise NavidromeError(r.status_code, message)
-
-
 def get_playlist(token: str, playlist_id: str) -> dict | None:
     with _client() as c:
         r = c.get(f"/api/playlist/{playlist_id}", headers=_auth(token))
@@ -111,3 +88,87 @@ def list_playlists(token: str) -> list[dict]:
 def delete_playlist(token: str, playlist_id: str) -> None:
     with _client() as c:
         c.delete(f"/api/playlist/{playlist_id}", headers=_auth(token))
+
+
+def login(username: str, password: str) -> str | None:
+    """Returns a session token, or None when the credentials are wrong."""
+    with _client() as c:
+        r = c.post("/auth/login", json={"username": username, "password": password})
+    return r.json().get("token") if r.status_code == 200 else None
+
+
+def _error(r: httpx.Response, fallback: str) -> NavidromeError:
+    message = fallback
+    try:
+        errors = r.json().get("errors") or {}
+        if errors:
+            message = "; ".join(f"{k}: {v}" for k, v in errors.items())
+    except Exception:
+        if r.text:
+            message = r.text.strip()[:200]
+    return NavidromeError(r.status_code, message)
+
+
+def request(token: str, method: str, path: str, **kwargs) -> httpx.Response:
+    with _client() as c:
+        return c.request(method, path, headers=_auth(token), **kwargs)
+
+
+def create_user(token: str, username: str, password: str, is_admin: bool = False) -> str:
+    body = {"userName": username, "name": username, "email": "", "password": password, "isAdmin": is_admin}
+    r = request(token, "POST", "/api/user", json=body)
+    if r.status_code != 200:
+        raise _error(r, "could not create user")
+    return r.json()["id"]
+
+
+def update_user(token: str, user: dict, **changes) -> None:
+    """Admin update of another user (no current password needed)."""
+    body = {
+        "id": user["id"],
+        "userName": user["userName"],
+        "name": user.get("name") or user["userName"],
+        "email": user.get("email") or "",
+        "isAdmin": user.get("isAdmin", False),
+        **changes,
+    }
+    r = request(token, "PUT", f"/api/user/{user['id']}", json=body)
+    if r.status_code != 200:
+        raise _error(r, "could not update user")
+
+
+def get_user(token: str, user_id: str) -> dict | None:
+    r = request(token, "GET", f"/api/user/{user_id}")
+    return r.json() if r.status_code == 200 else None
+
+
+def delete_user(token: str, user_id: str) -> None:
+    r = request(token, "DELETE", f"/api/user/{user_id}")
+    if r.status_code not in (200, 404):
+        raise _error(r, "could not delete user")
+
+
+def create_library(token: str, name: str, path: str) -> int:
+    body = {"name": name, "path": path, "defaultNewUsers": False}
+    r = request(token, "POST", "/api/library", json=body)
+    if r.status_code != 200:
+        raise _error(r, "could not create library")
+    return int(r.json()["id"])
+
+
+def delete_library(token: str, library_id: int) -> None:
+    r = request(token, "DELETE", f"/api/library/{library_id}")
+    if r.status_code not in (200, 404):
+        raise _error(r, "could not delete library")
+
+
+def set_user_libraries(token: str, user_id: str, library_ids: list[int]) -> None:
+    r = request(token, "PUT", f"/api/user/{user_id}/library", json={"libraryIds": library_ids})
+    if r.status_code != 200:
+        raise _error(r, "could not assign library")
+
+
+def set_playlist_owner(token: str, playlist_id: str, owner_id: str) -> None:
+    r = request(token, "PUT", f"/api/playlist/{playlist_id}", json={"ownerId": owner_id})
+    if r.status_code != 200:
+        raise _error(r, "could not change playlist owner")

@@ -87,8 +87,7 @@ const PasswordForm = () => {
         } catch (error) {
             const message = (error as Error).message;
             toast.error({
-                message:
-                    message === 'wrong_current_password' ? dict.wrongCurrentPassword : message,
+                message: message === 'wrong_current_password' ? dict.wrongCurrentPassword : message,
             });
         } finally {
             setLoading(false);

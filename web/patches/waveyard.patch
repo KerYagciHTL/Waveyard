@@ -97,7 +97,7 @@ index 777b19e..ee7c9fb 100644
                  {showImage && <SidebarImage />}
              </AnimatePresence>
 diff --git a/src/renderer/router/app-outlet.tsx b/src/renderer/router/app-outlet.tsx
-index 54de24d..b2a2571 100644
+index 54de24d..da845d3 100644
 --- a/src/renderer/router/app-outlet.tsx
 +++ b/src/renderer/router/app-outlet.tsx
 @@ -4,6 +4,7 @@ import { shallow } from 'zustand/shallow';
@@ -121,19 +121,21 @@ index 54de24d..b2a2571 100644
 +    );
  };
 diff --git a/src/renderer/router/app-router.tsx b/src/renderer/router/app-router.tsx
-index 4099195..eb09d2f 100644
+index 4099195..f2719de 100644
 --- a/src/renderer/router/app-router.tsx
 +++ b/src/renderer/router/app-router.tsx
-@@ -86,6 +86,8 @@ const FavoritesRoute = lazy(() => import('/@/renderer/features/favorites/routes/
+@@ -86,6 +86,10 @@ const FavoritesRoute = lazy(() => import('/@/renderer/features/favorites/routes/
  
  const SettingsRoute = lazy(() => import('/@/renderer/features/settings/routes/settings-route'));
  
 +const WaveyardImportRoute = lazy(() => import('/@/renderer/features/waveyard/routes/import-route'));
 +
++const WaveyardUsersRoute = lazy(() => import('/@/renderer/features/waveyard/routes/users-route'));
++
  const LazyLyricsSettingsContextModal = lazy(() =>
      import('/@/renderer/features/lyrics/components/lyrics-settings-modal').then((module) => ({
          default: module.LyricsSettingsContextModal,
-@@ -238,6 +240,10 @@ export const AppRouter = () => {
+@@ -238,6 +242,14 @@ export const AppRouter = () => {
                                              element={<SettingsRoute />}
                                              path={AppRoute.SETTINGS}
                                          />
@@ -141,18 +143,23 @@ index 4099195..eb09d2f 100644
 +                                            element={<WaveyardImportRoute />}
 +                                            path={AppRoute.WAVEYARD_IMPORT}
 +                                        />
++                                        <Route
++                                            element={<WaveyardUsersRoute />}
++                                            path={AppRoute.WAVEYARD_USERS}
++                                        />
                                          <Route
                                              element={<NowPlayingRoute />}
                                              path={AppRoute.NOW_PLAYING}
 diff --git a/src/renderer/router/routes.ts b/src/renderer/router/routes.ts
-index 4a1e68c..9c20ae8 100644
+index 4a1e68c..68237fd 100644
 --- a/src/renderer/router/routes.ts
 +++ b/src/renderer/router/routes.ts
-@@ -32,4 +32,5 @@ export enum AppRoute {
+@@ -32,4 +32,6 @@ export enum AppRoute {
      SEARCH = '/search/:itemType',
      SERVERS = '/servers',
      SETTINGS = '/settings',
 +    WAVEYARD_IMPORT = '/import',
++    WAVEYARD_USERS = '/users',
  }
 diff --git a/src/renderer/store/player.store.ts b/src/renderer/store/player.store.ts
 index 68edda5..c650dad 100644

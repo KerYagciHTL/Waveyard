@@ -1,6 +1,10 @@
 import { useTranslation } from 'react-i18next';
 
 const en = {
+    addUser: 'Add user',
+    adminRole: 'Admin',
+    allocated: '{{allocated}} of {{total}} assigned',
+    cancel: 'Cancel',
     changePassword: 'Change password',
     confirmPassword: 'Repeat new password',
     currentPassword: 'Current password',
@@ -8,13 +12,29 @@ const en = {
     deleteConfirm:
         'Delete this import, its playlist and the downloaded songs that no other playlist uses?',
     deleted: 'Import deleted',
+    deleteUser: 'Delete user',
+    deleteUserConfirm:
+        'Delete {{name}}? Their playlists, imports and all {{used}} of downloaded music are removed for good.',
+    errors: {
+        cannot_delete_admin: 'The admin account cannot be deleted',
+        import_running: 'An import of this user is still running. Try again when it is done.',
+        invalid_limit: 'Invalid storage limit',
+        invalid_username: 'Usernames use 2 to 32 letters, digits, dots, dashes or underscores',
+        limit_exceeds_total: 'Not enough storage left. Lower the limit of another user first.',
+        password_too_short: 'The password needs at least 8 characters',
+        username_taken: 'This username already exists',
+    } as Record<string, string>,
     importButton: 'Import',
     importHint:
         'Paste a Spotify playlist, album or track link, or a YouTube / YouTube Music video or playlist link.',
     importNav: 'Import',
     importStarted: 'Import started',
     importTitle: 'Import music',
+    initialPassword: 'Initial password (min. 8 characters)',
+    initialPasswordHint: 'The user has to choose an own password at the first login.',
     lastSynced: 'Last updated',
+    limitGb: 'Storage limit (GB)',
+    mustChangePassword: 'Has not logged in yet',
     newPassword: 'New password (min. 8 characters)',
     noImports: 'No imports yet. Paste a link above to get started.',
     passwordChanged: 'Password changed',
@@ -24,6 +44,10 @@ const en = {
     refresh: 'Refresh',
     refreshHint: 'Fetch new songs from the original playlist',
     refreshStarted: 'Refreshing playlist...',
+    resetPassword: 'Reset password',
+    resetPasswordHint: 'The user has to choose a new password at the next login.',
+    save: 'Save',
+    saved: 'Saved',
     status: {
         done: 'Done',
         downloading: 'Downloading',
@@ -38,13 +62,25 @@ const en = {
     storageUsed: '{{used}} of {{limit}} used',
     tracks: '{{done}} / {{total}} songs',
     tracksFailed: '{{failed}} not found',
+    unassigned: '{{free}} unassigned',
     urlPlaceholder: 'https://open.spotify.com/playlist/...',
+    userCreated: 'User created',
+    userDeleted: 'User deleted',
+    userImports: '{{count}} imports',
+    username: 'Username',
+    usersNav: 'Users',
+    usersTitle: 'Users',
+    userStorage: '{{used}} of {{limit}}',
     wrongCurrentPassword: 'The current password is wrong',
 };
 
 type Dict = typeof en;
 
 const de: Dict = {
+    addUser: 'Benutzer hinzufügen',
+    adminRole: 'Admin',
+    allocated: '{{allocated}} von {{total}} vergeben',
+    cancel: 'Abbrechen',
     changePassword: 'Passwort ändern',
     confirmPassword: 'Neues Passwort wiederholen',
     currentPassword: 'Aktuelles Passwort',
@@ -52,13 +88,31 @@ const de: Dict = {
     deleteConfirm:
         'Diesen Import, die Playlist und alle heruntergeladenen Songs löschen, die in keiner anderen Playlist vorkommen?',
     deleted: 'Import gelöscht',
+    deleteUser: 'Benutzer löschen',
+    deleteUserConfirm:
+        '{{name}} löschen? Playlists, Importe und alle {{used}} heruntergeladene Musik werden endgültig entfernt.',
+    errors: {
+        cannot_delete_admin: 'Das Admin-Konto kann nicht gelöscht werden',
+        import_running: 'Ein Import dieses Benutzers läuft noch. Versuch es danach noch einmal.',
+        invalid_limit: 'Ungültiges Speicherlimit',
+        invalid_username:
+            'Benutzernamen haben 2 bis 32 Zeichen: Buchstaben, Ziffern, Punkt, Binde- oder Unterstrich',
+        limit_exceeds_total:
+            'Nicht genug Speicher frei. Senke zuerst das Limit eines anderen Benutzers.',
+        password_too_short: 'Das Passwort braucht mindestens 8 Zeichen',
+        username_taken: 'Diesen Benutzernamen gibt es schon',
+    } as Record<string, string>,
     importButton: 'Importieren',
     importHint:
         'Füge einen Link zu einer Spotify-Playlist, einem Album oder Song ein, oder einen YouTube- / YouTube-Music-Link zu einem Video oder einer Playlist.',
     importNav: 'Importieren',
     importStarted: 'Import gestartet',
     importTitle: 'Musik importieren',
+    initialPassword: 'Startpasswort (mind. 8 Zeichen)',
+    initialPasswordHint: 'Beim ersten Login muss der Benutzer ein eigenes Passwort wählen.',
     lastSynced: 'Zuletzt aktualisiert',
+    limitGb: 'Speicherlimit (GB)',
+    mustChangePassword: 'Noch nicht angemeldet',
     newPassword: 'Neues Passwort (mind. 8 Zeichen)',
     noImports: 'Noch keine Importe. Füge oben einen Link ein, um loszulegen.',
     passwordChanged: 'Passwort geändert',
@@ -68,6 +122,10 @@ const de: Dict = {
     refresh: 'Aktualisieren',
     refreshHint: 'Neue Songs aus der Original-Playlist holen',
     refreshStarted: 'Playlist wird aktualisiert...',
+    resetPassword: 'Passwort zurücksetzen',
+    resetPasswordHint: 'Beim nächsten Login muss der Benutzer ein neues Passwort wählen.',
+    save: 'Speichern',
+    saved: 'Gespeichert',
     status: {
         done: 'Fertig',
         downloading: 'Lädt herunter',
@@ -82,7 +140,15 @@ const de: Dict = {
     storageUsed: '{{used}} von {{limit}} belegt',
     tracks: '{{done}} / {{total}} Songs',
     tracksFailed: '{{failed}} nicht gefunden',
+    unassigned: '{{free}} nicht vergeben',
     urlPlaceholder: 'https://open.spotify.com/playlist/...',
+    userCreated: 'Benutzer angelegt',
+    userDeleted: 'Benutzer gelöscht',
+    userImports: '{{count}} Importe',
+    username: 'Benutzername',
+    usersNav: 'Benutzer',
+    usersTitle: 'Benutzer',
+    userStorage: '{{used}} von {{limit}}',
     wrongCurrentPassword: 'Das aktuelle Passwort ist falsch',
 };
 

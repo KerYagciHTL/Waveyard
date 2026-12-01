@@ -24,14 +24,16 @@ CREATE TABLE IF NOT EXISTS imports (
     error TEXT,
     created_at REAL NOT NULL,
     updated_at REAL NOT NULL,
-    synced_at REAL
+    synced_at REAL,
+    owner_id TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS tracks (
+    owner_id TEXT NOT NULL DEFAULT '',
     source TEXT NOT NULL,
     source_id TEXT NOT NULL,
     path TEXT NOT NULL,
     size INTEGER NOT NULL,
-    PRIMARY KEY (source, source_id)
+    PRIMARY KEY (owner_id, source, source_id)
 );
 CREATE TABLE IF NOT EXISTS import_tracks (
     import_id TEXT NOT NULL,
@@ -40,7 +42,44 @@ CREATE TABLE IF NOT EXISTS import_tracks (
     source_id TEXT NOT NULL,
     PRIMARY KEY (import_id, position)
 );
+CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    role TEXT NOT NULL,
+    library_id INTEGER NOT NULL,
+    music_dir TEXT NOT NULL,
+    limit_bytes INTEGER NOT NULL,
+    must_change_password INTEGER NOT NULL DEFAULT 0,
+    created_at REAL NOT NULL
+);
 """
+
+
+def _columns(conn: sqlite3.Connection, table: str) -> set[str]:
+    return {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Single-user databases: imports and tracks get an owner (filled in by users.adopt)."""
+    if "owner_id" not in _columns(conn, "imports"):
+        conn.execute("ALTER TABLE imports ADD COLUMN owner_id TEXT NOT NULL DEFAULT ''")
+    if "owner_id" not in _columns(conn, "tracks"):
+        conn.executescript(
+            """
+            ALTER TABLE tracks RENAME TO tracks_single_user;
+            CREATE TABLE tracks (
+                owner_id TEXT NOT NULL DEFAULT '',
+                source TEXT NOT NULL,
+                source_id TEXT NOT NULL,
+                path TEXT NOT NULL,
+                size INTEGER NOT NULL,
+                PRIMARY KEY (owner_id, source, source_id)
+            );
+            INSERT INTO tracks (owner_id, source, source_id, path, size)
+                SELECT '', source, source_id, path, size FROM tracks_single_user;
+            DROP TABLE tracks_single_user;
+            """
+        )
 
 
 def _connect() -> sqlite3.Connection:
@@ -52,6 +91,7 @@ def _connect() -> sqlite3.Connection:
 
 _conn = _connect()
 _conn.executescript(SCHEMA)
+_migrate(_conn)
 _conn.commit()
 
 

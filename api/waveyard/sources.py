@@ -99,7 +99,7 @@ def _get_spotdl():
                 downloader_settings={
                     "format": "m4a",
                     "bitrate": "disable",
-                    "output": str(config.MUSIC_DIR / OUTPUT_TEMPLATE_SPOTIFY),
+                    "output": str(_spotify_staging() / OUTPUT_TEMPLATE_SPOTIFY),
                     "threads": 1,
                     "lyrics_providers": [],
                     "overwrite": "skip",
@@ -109,6 +109,10 @@ def _get_spotdl():
                 },
             )
         return _spotdl
+
+
+def _spotify_staging() -> Path:
+    return config.INCOMING_DIR / "spotify"
 
 
 def resolve_spotify(url: str) -> Resolved:
@@ -121,10 +125,28 @@ def resolve_spotify(url: str) -> Resolved:
     return Resolved(name=name or "Spotify import", entries=entries)
 
 
-def download_spotify(entry: Entry) -> Path | None:
+def download_spotify(entry: Entry, root: Path) -> Path | None:
+    """spotDL downloads into the staging folder; the file is then moved into the account's
+    folder with the same Artist/Album/Title.m4a layout."""
     sp = _get_spotdl()
     _song, path = sp.download(entry.payload)
-    return Path(path) if path else None
+    if not path:
+        return None
+    staged = Path(path)
+    final = root / staged.relative_to(_spotify_staging())
+    if final.exists():
+        staged.unlink(missing_ok=True)
+        return final
+    final.parent.mkdir(parents=True, exist_ok=True)
+    staged.replace(final)
+    _prune_empty(staged.parent, _spotify_staging())
+    return final
+
+
+def _prune_empty(folder: Path, stop: Path) -> None:
+    while folder != stop and folder.is_dir() and not any(folder.iterdir()):
+        folder.rmdir()
+        folder = folder.parent
 
 
 # --------------------------------------------------------------------------- YouTube
@@ -228,26 +250,26 @@ def find_alternative(hint: dict | None, exclude: str) -> str | None:
     return best
 
 
-def download_youtube(entry: Entry) -> Path | None:
+def download_youtube(entry: Entry, root: Path) -> Path | None:
     from yt_dlp.utils import DownloadError
 
     try:
-        return _download_video(entry.source_id)
+        return _download_video(entry.source_id, root)
     except DownloadError as exc:
         alternative = find_alternative(entry.payload, exclude=entry.source_id)
         if not alternative:
             raise
         log.info("%s unavailable (%s), using YouTube Music match %s", entry.title, exc, alternative)
-        return _download_video(alternative)
+        return _download_video(alternative, root)
 
 
-def _download_video(video_id: str) -> Path | None:
+def _download_video(video_id: str, root: Path) -> Path | None:
     import yt_dlp
     from mutagen.mp4 import MP4
 
     # Download in one yt-dlp session (format URLs are bound to it) into a hidden staging
     # folder, then tag and move the file to Artist/Album/Title.m4a.
-    incoming = config.MUSIC_DIR / ".incoming"
+    incoming = config.INCOMING_DIR
     incoming.mkdir(parents=True, exist_ok=True)
     stem = incoming / video_id
     opts = {
@@ -280,7 +302,7 @@ def _download_video(video_id: str) -> Path | None:
             return None
 
         artist, title, album = _clean_meta(info)
-        target_dir = config.MUSIC_DIR / _safe(artist) / _safe(album)
+        target_dir = root / _safe(artist) / _safe(album)
         target_dir.mkdir(parents=True, exist_ok=True)
         final = target_dir / (_safe(title) + ".m4a")
         if final.exists():
@@ -306,5 +328,8 @@ def resolve(source: str, url: str) -> Resolved:
     return resolve_spotify(url) if source == SPOTIFY else resolve_youtube(url)
 
 
-def download(source: str, entry: Entry) -> Path | None:
-    return download_spotify(entry) if source == SPOTIFY else download_youtube(entry)
+def download(source: str, entry: Entry, root: Path) -> Path | None:
+    """Downloads one song into the account folder `root`."""
+    if source == SPOTIFY:
+        return download_spotify(entry, root)
+    return download_youtube(entry, root)

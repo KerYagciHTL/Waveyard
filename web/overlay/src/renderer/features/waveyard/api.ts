@@ -26,11 +26,35 @@ export interface WaveyardImport {
     url: string;
 }
 
+export interface WaveyardMe {
+    mustChangePassword: boolean;
+    role: 'admin' | 'user';
+    username: string;
+}
+
 export interface WaveyardStorage {
     freeBytes: number;
     full: boolean;
     limitBytes: number;
     usedBytes: number;
+}
+
+export interface WaveyardUser {
+    createdAt: number;
+    id: string;
+    imports: number;
+    limitBytes: number;
+    mustChangePassword: boolean;
+    role: 'admin' | 'user';
+    usedBytes: number;
+    username: string;
+}
+
+export interface WaveyardUsers {
+    allocatedBytes: number;
+    totalBytes: number;
+    usedBytes: number;
+    users: WaveyardUser[];
 }
 
 export const ACTIVE_STATUSES: ImportStatus[] = ['queued', 'resolving', 'downloading'];
@@ -81,7 +105,7 @@ const useServerKey = () => useAuthStore((state) => state.currentServer?.id ?? 'n
 export const useWaveyardMe = () => {
     const serverKey = useServerKey();
     return useQuery({
-        queryFn: () => waveyardFetch<{ mustChangePassword: boolean; username: string }>('/me'),
+        queryFn: () => waveyardFetch<WaveyardMe>('/me'),
         queryKey: ['waveyard', serverKey, 'me'],
         retry: 2,
         staleTime: 60_000,
@@ -130,6 +154,17 @@ export const useWaveyardPlaylistImport = (playlistId?: string) => {
                 : false,
     });
 };
+
+export const useWaveyardUsers = () => {
+    const serverKey = useServerKey();
+    return useQuery({
+        queryFn: () => waveyardFetch<WaveyardUsers>('/admin/users'),
+        queryKey: ['waveyard', serverKey, 'admin', 'users'],
+        refetchInterval: 30_000,
+    });
+};
+
+export const GB = 1024 ** 3;
 
 export const formatBytes = (bytes: number) => {
     const gb = bytes / 1024 ** 3;
