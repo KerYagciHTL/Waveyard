@@ -192,7 +192,8 @@ def _run(import_id: str) -> None:
         return
     user_dir = Path(user["music_dir"])
     source = job["source"]
-    _update(import_id, status="resolving", error=None)
+    # Counters start over (a job interrupted by a restart runs again from the top).
+    _update(import_id, status="resolving", error=None, done=0, failed=0)
     resolved = sources.resolve(source, job["url"])
     _update(import_id, name=resolved.name, total=len(resolved.entries), status="downloading")
 

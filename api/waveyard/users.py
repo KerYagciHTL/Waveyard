@@ -44,7 +44,7 @@ def migrate_layout() -> None:
     config.INCOMING_DIR.mkdir(parents=True, exist_ok=True)
     if config.MAIN_DIR.exists():
         return
-    reserved = {config.MAIN_DIR.name, config.USERS_DIR.name, config.INCOMING_DIR.name, "lost+found"}
+    reserved = {config.MAIN_DIR.name, config.USERS_DIR.name, config.INCOMING_DIR.name, ".incoming", "lost+found"}
     old = [p for p in config.MUSIC_DIR.iterdir() if p.name not in reserved]
     config.MAIN_DIR.mkdir()
     for p in old:

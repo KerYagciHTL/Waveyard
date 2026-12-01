@@ -15,8 +15,9 @@ PLAYLIST_DIR_NAME = _env("WAVEYARD_PLAYLIST_DIR", "_playlists")
 # Navidrome's default library in MAIN_DIR, every further account gets USERS_DIR/<user id>.
 MAIN_DIR = MUSIC_DIR / "main"
 USERS_DIR = MUSIC_DIR / "users"
-# Downloads land here first and are moved into the owner's folder when complete.
-INCOMING_DIR = MUSIC_DIR / ".incoming"
+# Downloads land here first and are moved into the owner's folder when complete. No leading
+# dot: spotDL strips it from output paths.
+INCOMING_DIR = MUSIC_DIR / "incoming"
 
 NAVIDROME_URL = _env("NAVIDROME_URL", "http://navidrome:4533").rstrip("/")
 

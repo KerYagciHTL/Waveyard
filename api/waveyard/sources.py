@@ -133,13 +133,15 @@ def download_spotify(entry: Entry, root: Path) -> Path | None:
     if not path:
         return None
     staged = Path(path)
-    final = root / staged.relative_to(_spotify_staging())
+    # spotDL sanitizes the whole output path (it turns ".incoming" into "incoming"), so take
+    # the Artist/Album/Title part of the template instead of a path relative to the staging dir.
+    final = root / Path(*staged.parts[-3:])
     if final.exists():
         staged.unlink(missing_ok=True)
         return final
     final.parent.mkdir(parents=True, exist_ok=True)
     staged.replace(final)
-    _prune_empty(staged.parent, _spotify_staging())
+    _prune_empty(staged.parent, staged.parents[2])
     return final
 
 
